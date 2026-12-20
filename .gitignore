@@ -228,3 +228,5 @@ windows/dist/
 *.spec
 android/node_modules/
 android/android/
+
+*.zip
