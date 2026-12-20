@@ -6,6 +6,7 @@ from io import BytesIO
 
 
 active_pairing_tokens = {}
+pairing_codes = {}  # short 6-digit code -> token (for the Android app)
 paired_devices = {}
 
 
@@ -15,14 +16,19 @@ def generate_pairing_token():
 
     active_pairing_tokens[token] = expires_at
 
+    code = f"{secrets.randbelow(1000000):06d}"
+    pairing_codes[code] = token
+
     return {
         "token": token,
+        "code": code,
         "expires_at": expires_at
     }
     
 
 
 def validate_pairing_token(token):
+    token = pairing_codes.pop(token, token)  # accept the 6-digit code too
     expires_at = active_pairing_tokens.pop(token , None)
     if expires_at is None:
         return None
@@ -41,11 +47,7 @@ def validate_pairing_token(token):
 def generate_pairing_qr(host_ip, port=8000):
     pairing = generate_pairing_token()
 
-    pairing_data = {
-        "server_url": f"http://{host_ip}:{port}",
-        "token": pairing["token"],
-        "expires_at": pairing["expires_at"]
-    }
+    pairing_url = f"http://{host_ip}:{port}/?token={pairing['token']}"
 
     qr = qrcode.QRCode(
         version=None,
@@ -54,7 +56,7 @@ def generate_pairing_qr(host_ip, port=8000):
         border=4
     )
 
-    qr.add_data(json.dumps(pairing_data))
+    qr.add_data(pairing_url)
     qr.make(fit=True)
 
     image = qr.make_image(

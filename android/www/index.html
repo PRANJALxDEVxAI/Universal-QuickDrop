@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickDrop</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#f4f6fb; color:#1d2433; }
+  header { background:#4f46e5; color:#fff; padding:18px; }
+  header h1 { margin:0; font-size:1.3rem; }
+  .card { background:#fff; margin:16px; padding:18px; border-radius:14px; border:1px solid #e3e7f0; }
+  label { display:block; margin:12px 0 4px; font-weight:600; font-size:.9rem; }
+  input { width:100%; box-sizing:border-box; padding:12px; font-size:1.05rem; border:1px solid #ccd2e0; border-radius:10px; }
+  button { width:100%; margin-top:18px; background:#4f46e5; color:#fff; border:0; border-radius:10px; padding:13px; font-size:1rem; }
+  .small { color:#6b7385; font-size:.85rem; }
+  #msg { color:#dc2626; margin-top:12px; min-height:1.2em; }
+</style>
+</head>
+<body>
+<header><h1>⚡ QuickDrop</h1></header>
+<div class="card">
+  <p>1. Start <b>QuickDrop</b> on your PC (same Wi-Fi).<br>
+     2. Type the address and 6-digit code shown on the PC screen.</p>
+  <label>PC address</label>
+  <input id="addr" placeholder="192.168.1.5:8000" inputmode="decimal">
+  <label>Pairing code (only needed the first time)</label>
+  <input id="code" placeholder="123456" inputmode="numeric" maxlength="6">
+  <button id="go">Connect</button>
+  <p id="msg"></p>
+  <p class="small">Tip: the code expires after 2 minutes. Tap "New QR code" on the PC for a fresh one.</p>
+</div>
+<script>
+  const addr = document.getElementById("addr"), code = document.getElementById("code"), msg = document.getElementById("msg");
+  addr.value = localStorage.getItem("qd_addr") || "";
+
+  document.getElementById("go").onclick = async () => {
+    let a = addr.value.trim().replace(/^https?:\/\//, "").replace(/\/$/, "");
+    if (!a) { msg.textContent = "Enter the PC address."; return; }
+    if (!a.includes(":")) a += ":8000";
+    msg.textContent = "Connecting...";
+    try {
+      const r = await fetch("http://" + a + "/health");
+      if (!r.ok) throw new Error();
+    } catch (e) {
+      msg.textContent = "Can't reach the PC. Same Wi-Fi? Is QuickDrop running? Is Windows Firewall allowing it?";
+      return;
+    }
+    localStorage.setItem("qd_addr", a);
+    const c = code.value.trim();
+    window.location.href = "http://" + a + "/" + (c ? "?token=" + encodeURIComponent(c) : "");
+  };
+</script>
+</body>
+</html>

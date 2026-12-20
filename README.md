@@ -28,60 +28,53 @@ Universal QuickDrop is a local device-to-device transfer application designed to
 
 ```text
 Universal-QuickDrop/
-│
-├── backend/
-│   ├── server.py
-│   └── shared/
-│
-└── README.md
+├── windows/
+│   ├── run.py              # starts the server + opens the browser
+│   ├── backend/server.py   # FastAPI app
+│   ├── services/           # pairing + file/text transfer logic
+│   └── static/index.html   # the web UI (PC and phone)
+├── android/                # tiny Android app (WebView wrapper, built with Capacitor)
+├── .github/workflows/build.yml   # builds QuickDrop.exe and the APK automatically
+└── requirements.txt
 ```
 
-*The structure may evolve as development progresses.*
+## 🚀 Quick Start
 
-## 🚀 Getting Started
+### Option A: Download the apps (easiest)
+1. Push this repo to GitHub. The **Build EXE and APK** workflow runs automatically (or run it from the **Actions** tab).
+2. Open the finished run and download **QuickDrop-Windows-EXE** and **QuickDrop-Android-APK**.
+3. Run `QuickDrop.exe` on your PC. Install the APK on your phone (allow "install unknown apps").
 
-### Prerequisites
-
-- Python 3.10 or later
-- Windows PC
-- Android smartphone (for future application integration)
-- Both devices connected to the same Wi-Fi network
-
-### 1. Clone the Repository
-
+### Option B: Run from source
 ```bash
-git clone https://github.com/PRANJALxDEVxAI/Universal-QuickDrop.git
+pip install -r requirements.txt
+cd windows
+python run.py
 ```
 
-### 2. Navigate to the Project
+### Connect your phone (same Wi-Fi)
+- **Easiest:** scan the QR code on the PC screen with your phone camera. It opens QuickDrop in the phone browser, already paired.
+- **With the Android app:** type the PC address and the 6-digit code shown on the PC screen.
 
-```bash
-cd Universal-QuickDrop
-```
-
-### 3. Install Dependencies
-
-```bash
-pip install fastapi uvicorn
-```
-
-### 4. Start the Backend Server
-
-```bash
-uvicorn backend.server:app --host 0.0.0.0 --port 8000
-```
-
-The backend will now be accessible on your local network.
+If the phone can't connect, allow QuickDrop through **Windows Firewall** (private networks).
 
 ## 🔌 API Endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/` | Root endpoint |
-| GET | `/health` | Server health check |
-| GET | `/pair` | Pairing endpoint |
-| GET | `/pair/token` | Generate pairing token |
-| POST | `/pair/verify` | Verify pairing token |
+| GET | `/` | Web UI |
+| GET | `/health` | Health check |
+| GET | `/pair/token` | New pairing token + 6-digit code (PC only) |
+| GET | `/pair/qr` | Pairing QR code image (PC only) |
+| POST | `/pair/verify` | Verify token/code, returns session token |
+| POST | `/files/upload` | Upload a file |
+| GET | `/files` | List shared files |
+| GET | `/files/{id}/download` | Download a file |
+| DELETE | `/files/{id}` | Delete a file |
+| POST / GET | `/text` | Send / list text and links |
+| DELETE | `/text/{id}` | Delete a text |
+
+Received files are saved in `~/QuickDrop_Files`.
 
 ## 🗺️ Development Roadmap
 
@@ -89,14 +82,14 @@ The backend will now be accessible on your local network.
 - [x] Server health-check endpoint
 - [x] Token-based pairing mechanism
 - [x] QR-based pairing foundation
-- [ ] Android application development
-- [ ] QR scanning and device authentication
-- [ ] PC-to-phone file transfers
-- [ ] Phone-to-PC file transfers
-- [ ] Text and link sharing
-- [ ] Improved UI and device management
+- [x] Android application development
+- [x] QR scanning and device authentication
+- [x] PC-to-phone file transfers
+- [x] Phone-to-PC file transfers
+- [x] Text and link sharing
+- [x] Improved UI and device management
 - [ ] Cross-network connectivity
-- [ ] Windows executable distribution
+- [x] Windows executable distribution
 
 ## 🎯 Project Goal
 

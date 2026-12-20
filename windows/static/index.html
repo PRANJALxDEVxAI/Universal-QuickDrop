@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Universal QuickDrop</title>
+<style>
+  :root { --bg:#f4f6fb; --card:#fff; --text:#1d2433; --muted:#6b7385; --accent:#4f46e5; --border:#e3e7f0; --danger:#dc2626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1320; --card:#181d2e; --text:#e8ebf5; --muted:#8c94ab; --border:#2a3148; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--accent); color:#fff; padding:16px 20px; }
+  header h1 { margin:0; font-size:1.25rem; }
+  header p { margin:2px 0 0; opacity:.85; font-size:.85rem; }
+  main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; }
+  .card h2 { margin:0 0 12px; font-size:1rem; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-size:.95rem; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--danger); padding:6px 10px; }
+  button.link { background:transparent; color:var(--accent); padding:6px 10px; text-decoration:none; font-size:.95rem; }
+  input[type=text], textarea { width:100%; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); font:inherit; }
+  textarea { resize:vertical; min-height:70px; }
+  .drop { border:2px dashed var(--border); border-radius:12px; padding:26px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop.over { border-color:var(--accent); color:var(--accent); }
+  .row { display:flex; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--border); }
+  .row:last-child { border-bottom:0; }
+  .grow { flex:1; min-width:0; word-break:break-word; }
+  .small { color:var(--muted); font-size:.8rem; }
+  .qr { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  .qr img { width:180px; height:180px; border-radius:8px; background:#fff; padding:6px; }
+  #status { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#111; color:#fff; padding:8px 16px; border-radius:20px; opacity:0; transition:.3s; pointer-events:none; }
+  #status.show { opacity:1; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ Universal QuickDrop</h1>
+  <p id="sub">Send files, text and links between your PC and phone</p>
+</header>
+
+<main>
+  <!-- Phone not paired -->
+  <section class="card hidden" id="unpaired">
+    <h2>Not connected</h2>
+    <p>Open QuickDrop on your PC and scan the QR code shown there with your phone camera.</p>
+  </section>
+
+  <!-- PC: pairing QR -->
+  <section class="card hidden" id="pcPair">
+    <h2>📱 Connect your phone</h2>
+    <div class="qr">
+      <img id="qrImg" alt="QR code">
+      <div>
+        <p>Scan this QR with your phone camera<br>(both on the same Wi-Fi).</p>
+        <p class="small">Android app? Enter address <b id="addr"></b><br>and code <b id="code" style="font-size:1.3rem;letter-spacing:3px"></b></p>
+        <button onclick="loadQR()">New QR code</button>
+        <p class="small">QR codes expire after 2 minutes.</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="app" class="hidden" style="display:grid;gap:16px">
+    <section class="card">
+      <h2>📁 Send a file</h2>
+      <div class="drop" id="drop">Tap or drag files here to send</div>
+      <input type="file" id="fileInput" multiple class="hidden">
+    </section>
+
+    <section class="card">
+      <h2>📝 Send text or a link</h2>
+      <textarea id="textBox" placeholder="Paste text or a link..."></textarea>
+      <p><button onclick="sendText()">Send</button></p>
+    </section>
+
+    <section class="card">
+      <h2>📥 Shared texts &amp; links</h2>
+      <div id="texts"><p class="small">Nothing yet.</p></div>
+    </section>
+
+    <section class="card">
+      <h2>🗂️ Shared files</h2>
+      <div id="files"><p class="small">Nothing yet.</p></div>
+    </section>
+  </div>
+</main>
+<div id="status"></div>
+
+<script>
+let session = localStorage.getItem("qd_session") || "";
+let isPC = false;
+
+const $ = id => document.getElementById(id);
+const headers = () => session ? { "X-Session": session } : {};
+
+function toast(msg) {
+  const el = $("status"); el.textContent = msg; el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2200);
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function fmtSize(b) {
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b/1024).toFixed(1) + " KB";
+  if (b < 1073741824) return (b/1048576).toFixed(1) + " MB";
+  return (b/1073741824).toFixed(2) + " GB";
+}
+function linkify(t) {
+  return esc(t).replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+}
+
+async function init() {
+  const info = await (await fetch("/info")).json();
+  isPC = info.is_pc;
+  $("addr").textContent = `${info.ip}:${info.port}`;
+
+  // Phone opened the QR link -> pair it
+  const token = new URLSearchParams(location.search).get("token");
+  if (token && !isPC) {
+    const r = await fetch("/pair/verify", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ token })
+    });
+    const d = await r.json();
+    if (d.status === "paired") {
+      session = d.session_token;
+      localStorage.setItem("qd_session", session);
+      toast("Paired!");
+    } else {
+      toast("QR expired. Scan a new one.");
+    }
+    history.replaceState({}, "", "/");
+  }
+
+  if (isPC) {
+    $("pcPair").classList.remove("hidden");
+    loadQR();
+    showApp();
+  } else {
+    const ok = session && (await fetch("/auth/check", { headers: headers() })).ok;
+    if (ok) showApp(); else $("unpaired").classList.remove("hidden");
+  }
+}
+
+function showApp() {
+  $("app").classList.remove("hidden");
+  refresh();
+  setInterval(refresh, 3000);
+}
+
+async function loadQR() {
+  $("qrImg").src = "/pair/qr?t=" + Date.now();
+  const d = await (await fetch("/pair/token")).json();
+  $("code").textContent = d.code;
+}
+
+async function refresh() {
+  try {
+    const [f, t] = await Promise.all([
+      fetch("/files", { headers: headers() }), fetch("/text", { headers: headers() })
+    ]);
+    if (f.status === 401) { localStorage.removeItem("qd_session"); location.reload(); return; }
+    renderFiles(await f.json()); renderTexts(await t.json());
+  } catch (e) { /* server offline, try again next tick */ }
+}
+
+function renderFiles(list) {
+  $("files").innerHTML = list.length ? list.map(f => `
+    <div class="row">
+      <div class="grow">${esc(f.filename)}<div class="small">${fmtSize(f.size)}</div></div>
+      <a class="link" href="/files/${f.id}/download?s=${encodeURIComponent(session)}">Download</a>
+      <button class="ghost" onclick="delFile('${f.id}')">✕</button>
+    </div>`).join("") : '<p class="small">Nothing yet.</p>';
+}
+
+function renderTexts(list) {
+  $("texts").innerHTML = list.length ? list.map(t => `
+    <div class="row">
+      <div class="grow">${linkify(t.text)}</div>
+      <button class="link" onclick="copyText('${t.id}')">Copy</button>
+      <button class="ghost" onclick="delText('${t.id}')">✕</button>
+    </div>`).join("") : '<p class="small">Nothing yet.</p>';
+  window._texts = Object.fromEntries(list.map(t => [t.id, t.text]));
+}
+
+async function copyText(id) {
+  try { await navigator.clipboard.writeText(window._texts[id]); toast("Copied"); }
+  catch { toast("Press and hold to copy"); }
+}
+
+async function sendText() {
+  const text = $("textBox").value.trim();
+  if (!text) return;
+  await fetch("/text", { method:"POST", headers:{...headers(),"Content-Type":"application/json"}, body: JSON.stringify({text}) });
+  $("textBox").value = ""; toast("Sent"); refresh();
+}
+async function delText(id) { await fetch("/text/"+id, { method:"DELETE", headers: headers() }); refresh(); }
+async function delFile(id) { await fetch("/files/"+id, { method:"DELETE", headers: headers() }); refresh(); }
+
+async function uploadFiles(files) {
+  for (const file of files) {
+    toast("Uploading " + file.name + "...");
+    const fd = new FormData(); fd.append("file", file);
+    const r = await fetch("/files/upload", { method:"POST", headers: headers(), body: fd });
+    toast(r.ok ? "Sent " + file.name : "Failed: " + file.name);
+  }
+  refresh();
+}
+
+const drop = $("drop"), input = $("fileInput");
+drop.onclick = () => input.click();
+input.onchange = () => { uploadFiles(input.files); input.value = ""; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadFiles(e.dataTransfer.files); };
+
+init();
+</script>
+</body>
+</html>
