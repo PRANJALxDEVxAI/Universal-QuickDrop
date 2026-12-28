@@ -67,6 +67,11 @@ def home():
     return FileResponse(resource_path("static/index.html"))
 
 
+@app.get("/favicon.ico")
+def favicon():
+    return FileResponse(resource_path("static/favicon.ico"))
+
+
 @app.get("/health")
 def health_check():
     return {"status": "healthy", "service": "QuickDrop"}

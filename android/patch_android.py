@@ -1,5 +1,6 @@
 """Adds the camera/QR-scanner settings to the generated Android project."""
 import re
+import shutil
 from pathlib import Path
 
 root = Path(__file__).parent / "android" / "app"
@@ -21,4 +22,6 @@ s = bg.read_text()
 if "dataBinding" not in s:
     s = s.replace("android {", "android {\n    buildFeatures {\n        dataBinding true\n    }", 1)
 bg.write_text(s)
+# --- launcher icon (replace Capacitor's default one) ---
+shutil.copytree(Path(__file__).parent / "icons", root / "src/main/res", dirs_exist_ok=True)
 print("Android project patched OK")

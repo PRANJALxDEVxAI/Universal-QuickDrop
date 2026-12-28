@@ -23,6 +23,7 @@ jobs:
         working-directory: windows
         run: >
           pyinstaller --onefile --name QuickDrop
+          --icon static/favicon.ico
           --paths .
           --add-data "static;static"
           --collect-submodules uvicorn
